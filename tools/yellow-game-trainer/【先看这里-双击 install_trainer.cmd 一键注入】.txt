@@ -1,0 +1,11 @@
+和存在感薄弱的妹妹一起的简单生活 / 存在感薄い妹との簡単生活
+
+直接双击 install_trainer.cmd 一键注入。
+Run install_trainer.cmd to install the trainer.
+
+脚本会自动检查运行中的游戏、快捷方式和所有固定磁盘，找到后直接注入。
+如果仍未找到，把游戏文件夹拖进窗口再回车，或直接拖到 install_trainer.cmd 上。
+The installer checks the running game, shortcuts, and all fixed drives before falling back to a dragged path.
+
+有问题请联系：
+哔哩哔哩的逻辑の沙漏
