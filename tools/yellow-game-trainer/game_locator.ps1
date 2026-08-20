@@ -104,6 +104,13 @@ function Get-ShortcutGameDirs {
 }
 
 function Find-GameFolderUnderRoot($Root, $MaxDepth) {
+    $results = Find-GameFoldersUnderRoot $Root $MaxDepth
+    if ($results.Count -gt 0) { return $results[0] }
+    return $null
+}
+
+function Find-GameFoldersUnderRoot($Root, $MaxDepth) {
+    $results = New-Object System.Collections.Generic.List[string]
     if (-not (Test-Path -LiteralPath $Root -PathType Container)) { return $null }
 
     $queue = New-Object System.Collections.Queue
@@ -118,7 +125,9 @@ function Find-GameFolderUnderRoot($Root, $MaxDepth) {
 
         if ((Split-Path -Leaf $current.Path) -ieq $script:TargetGameFolderName) {
             $resolved = Resolve-GameDir $current.Path
-            if ($resolved) { return $resolved }
+            if ($resolved -and -not $results.Contains($resolved)) {
+                $results.Add($resolved)
+            }
         }
 
         if ($current.Depth -ge $MaxDepth) { continue }
@@ -139,6 +148,43 @@ function Find-GameFolderUnderRoot($Root, $MaxDepth) {
             }
         } catch {
         }
+    }
+
+    return $results
+}
+
+function Add-UniqueGameDir($List, $Path) {
+    $resolved = Resolve-GameDir $Path
+    if ($resolved -and -not $List.Contains($resolved)) {
+        $List.Add($resolved)
+    }
+}
+
+function Select-GameDir($Candidates, $SourceLabel, [switch]$AllowSingleUnidentified) {
+    $unique = New-Object System.Collections.Generic.List[string]
+    foreach ($candidate in @($Candidates)) {
+        Add-UniqueGameDir $unique $candidate
+    }
+
+    if ($unique.Count -eq 0) { return $null }
+
+    $identified = @($unique | Where-Object { Test-TargetGameIdentity $_ })
+    if ($identified.Count -eq 1) {
+        Write-Host "Found the game from ${SourceLabel}: $($identified[0])"
+        return $identified[0]
+    }
+
+    if ($unique.Count -eq 1 -and $AllowSingleUnidentified) {
+        Write-Host "Found one RPG Maker game from ${SourceLabel}: $($unique[0])"
+        return $unique[0]
+    }
+
+    if ($identified.Count -gt 1) {
+        Write-Host "Multiple matching game folders were found from ${SourceLabel}:"
+        foreach ($candidate in $identified) {
+            Write-Host " - $candidate"
+        }
+        Write-Host "To avoid installing into the wrong copy, drag the correct game folder onto install_trainer.cmd."
     }
 
     return $null
@@ -165,9 +211,9 @@ function Find-GameDir($ScriptDir, $PreferredPath) {
     }
 
     $shortcutDirs = @(Get-ShortcutGameDirs)
-    if ($shortcutDirs.Count -gt 0) {
-        Write-Host "Found the game from a shortcut: $($shortcutDirs[0])"
-        return $shortcutDirs[0]
+    $selected = Select-GameDir -Candidates $shortcutDirs -SourceLabel "a shortcut"
+    if ($selected) {
+        return $selected
     }
 
     $drives = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" -ErrorAction SilentlyContinue | ForEach-Object { $_.DeviceID + "\" })
@@ -176,6 +222,7 @@ function Find-GameDir($ScriptDir, $PreferredPath) {
     }
 
     $commonParents = @('', 'yx', 'Game', 'Games', 'RPG', 'RPGGame', 'DLsite', 'Downloads')
+    $driveCandidates = New-Object System.Collections.Generic.List[string]
     foreach ($drive in $drives) {
         foreach ($parent in $commonParents) {
             $candidate = if ($parent) {
@@ -183,12 +230,12 @@ function Find-GameDir($ScriptDir, $PreferredPath) {
             } else {
                 Join-Path $drive $script:TargetGameFolderName
             }
-            $resolved = Resolve-GameDir $candidate
-            if ($resolved) {
-                Write-Host "Found the game on $drive : $resolved"
-                return $resolved
-            }
+            Add-UniqueGameDir $driveCandidates $candidate
         }
+    }
+    $selected = Select-GameDir -Candidates $driveCandidates -SourceLabel "common drive locations"
+    if ($selected) {
+        return $selected
     }
 
     $userRoots = @(
@@ -197,20 +244,28 @@ function Find-GameDir($ScriptDir, $PreferredPath) {
         (Join-Path $env:USERPROFILE "Downloads")
     ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) } | Select-Object -Unique
 
+    $userCandidates = New-Object System.Collections.Generic.List[string]
     foreach ($root in $userRoots) {
-        $resolved = Find-GameFolderUnderRoot $root 5
-        if ($resolved) {
-            Write-Host "Found the game under $root : $resolved"
-            return $resolved
+        $found = Find-GameFoldersUnderRoot $root 5
+        foreach ($candidate in @($found)) {
+            Add-UniqueGameDir $userCandidates $candidate
         }
     }
+    $selected = Select-GameDir -Candidates $userCandidates -SourceLabel "user folders"
+    if ($selected) {
+        return $selected
+    }
 
+    $fullDriveCandidates = New-Object System.Collections.Generic.List[string]
     foreach ($drive in $drives) {
-        $resolved = Find-GameFolderUnderRoot $drive 4
-        if ($resolved) {
-            Write-Host "Found the game on $drive : $resolved"
-            return $resolved
+        $found = Find-GameFoldersUnderRoot $drive 4
+        foreach ($candidate in @($found)) {
+            Add-UniqueGameDir $fullDriveCandidates $candidate
         }
+    }
+    $selected = Select-GameDir -Candidates $fullDriveCandidates -SourceLabel "fixed drives"
+    if ($selected) {
+        return $selected
     }
 
     Write-Host "Game folder was not found automatically."

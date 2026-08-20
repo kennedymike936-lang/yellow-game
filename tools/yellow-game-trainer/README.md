@@ -28,7 +28,7 @@ This trainer is made for the RPG Maker MV / NW.js edition of *Simple Life with a
 4. After locating the game, it backs up `www\js\plugins.js`, copies `KNG_SimpleCheatPanel.js`, and enables the plugin in `plugins.js`.
 5. Launch the game after `Installed successfully` appears.
 
-If detection fails, start the game and rerun the installer, or drag the game folder onto `install_trainer.cmd`. A valid folder contains `Game.exe` and `www\js\plugins.js`.
+If detection fails, start the game and rerun the installer, or drag the game folder onto `install_trainer.cmd`. If multiple matching game folders are found, the installer stops instead of choosing one blindly. A valid folder contains `Game.exe` and `www\js\plugins.js`.
 
 ## 这不是 DLL 注入 / This is not DLL injection
 
