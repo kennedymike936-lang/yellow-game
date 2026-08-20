@@ -1,4 +1,4 @@
-# Yellow Game 小工具合集
+# Yellow Game 小工具合集 / Game Tool Collection
 
 两个游戏、两个独立工具。请按游戏名下载，别下错啦。
 
@@ -7,6 +7,17 @@ Two separate games, two separate tools. Download the package matching your game.
 > **小白下载提示：不要点网页右上角的 `Code → Download ZIP`。请直接进入 [Releases 下载页](https://github.com/kennedymike936-lang/yellow-game/releases/latest)，在 Assets 中选择下面对应的 ZIP。**
 >
 > **Beginner tip: do not use `Code → Download ZIP`. Open the [latest release](https://github.com/kennedymike936-lang/yellow-game/releases/latest) and choose the correct ZIP under Assets.**
+
+## 下载选择 / Which package should I download?
+
+| 游戏 / Game | 工具类型 / Tool type | 下载文件 / Download |
+| --- | --- | --- |
+| 和存在感薄弱的妹妹一起的简单生活 / 存在感薄い妹との簡単生活 | 训练器 / RPG Maker plugin trainer | [`yellow-game-trainer.zip`](https://github.com/kennedymike936-lang/yellow-game/releases/latest/download/yellow-game-trainer.zip) |
+| 隐居魔女的三十日 / 隠居魔女との30日間 | 第 21 号存档导入器 / save slot 21 importer | [`witch30-save21.zip`](https://github.com/kennedymike936-lang/yellow-game/releases/latest/download/witch30-save21.zip) |
+
+每个 ZIP 都是独立工具，只下载自己游戏对应的那个即可。
+
+Each ZIP is standalone. Download only the package for your game.
 
 ## 1. 和存在感薄弱的妹妹一起的简单生活
 
