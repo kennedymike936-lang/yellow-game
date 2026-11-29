@@ -14,7 +14,7 @@
  * F8 / Numpad7: Mingdao Siming, keep at least 1 HP
  * F9 / Numpad8: fast dialogue with automatic advance for ordinary text
  * F10 / Numpad9: add 999999 gold once
- * F11: prevent pit falls
+ * F11: prevent pit falls and walk over lava
  * F12 / Numpad0: recommended easy mode
  */
 (function() {
@@ -403,7 +403,7 @@
         html += row('F7/6', '无限生命', onOff(state.infiniteHp), 'infiniteHp');
         html += row('F8/7', '名刀司命（保 1 血）', onOff(state.oneHp), 'oneHp');
         html += row('F9/8', '剧情对话加速', onOff(state.storyFast), 'storyFast');
-        html += row('F11', '防掉坑', onOff(state.antiFall), 'antiFall');
+        html += row('F11', '防掉坑／熔岩浮空', onOff(state.antiFall), 'antiFall');
         html += row('', '无限背包', onOff(state.unlimitedBag), 'unlimitedBag');
         html += row('F10/9', '加 999999 金钱', '', 'gold');
         html += '<div class="kng-actions">' + row('F12/0', '一键启用推荐模式', '', 'recommended') +
@@ -780,13 +780,8 @@
         if (!window.Game_Map || !Game_Map.prototype.steupCEQJ || Game_Map.prototype.steupCEQJ._kngAntiFallWrapped) return;
         var original = Game_Map.prototype.steupCEQJ;
         Game_Map.prototype.steupCEQJ = function(value, eid, reSetData, extraData) {
-            if (state.antiFall && Number(value) === 135 && Number(eid) === 1 && isLavaMap()) {
-                var player = window.$gamePlayer;
-                if (player && (reSetData?.lavaCliffLanding || lavaRegion(playerTile(player)) === 250)) {
-                    if (returnFromLava(player)) return;
-                    return original.apply(this, arguments);
-                }
-            }
+            if (lavaWalkEnabled() && Number(value) === 135 && Number(eid) === 1 &&
+                (reSetData?.lavaCliffLanding || isOverLava(window.$gamePlayer))) return;
             if (shouldBlockFallCommonEvent(value, eid)) {
                 flash('已防止掉坑');
                 return;
@@ -798,43 +793,13 @@
 
     installQjFallGuard();
     var movementEffects = window.QJ && QJ.MPMZ && QJ.MPMZ.tl;
-    var lastLavaFloor = null;
 
-    function isLavaMap() {
-        return Boolean(window.$dataMap?.note?.includes('<Lava Terrain>'));
+    function lavaWalkEnabled() {
+        return state.antiFall && Boolean(window.$dataMap?.note?.includes('<Lava Terrain>'));
     }
 
-    function playerTile(player) {
-        return { x: Math.floor(player.centerRealX()), y: Math.floor(player.centerRealY()) };
-    }
-
-    function lavaRegion(tile) {
-        return movementEffects?.ex_groundRegionId?.(tile.x, tile.y) ?? $gameMap.regionId(tile.x, tile.y);
-    }
-
-    function isSolidLavaFloor(tile) {
-        var x = tile.x, y = tile.y;
-        if (!$gameMap.isValid(x, y)) return false;
-        var region = lavaRegion(tile);
-        if (region === 250 || region === 254 || region === 255) return false;
-        return (region !== 0 && $gameMap.allowPlayerRegions?.().includes(region)) ||
-            [2, 4, 6, 8].some(function(direction) { return $gameMap.isPassable(x, y, direction); });
-    }
-
-    function findLavaFloor(origin) {
-        if (lastLavaFloor?.mapId === $gameMap.mapId() && isSolidLavaFloor(lastLavaFloor)) return lastLavaFloor;
-        var nearest = null;
-        var nearestDistance = Infinity;
-        for (var y = 0; y < $gameMap.height(); y++) {
-            for (var x = 0; x < $gameMap.width(); x++) {
-                var distance = Math.abs(x - origin.x) + Math.abs(y - origin.y);
-                if (distance >= nearestDistance || !isSolidLavaFloor({ x: x, y: y })) continue;
-                nearest = { x: x, y: y };
-                nearestDistance = distance;
-                if (distance === 0) return nearest;
-            }
-        }
-        return nearest;
+    function isOverLava(player) {
+        return player && $gameMap.regionId(Math.floor(player.centerRealX()), Math.floor(player.centerRealY())) === 250;
     }
 
     function lavaFallReason() {
@@ -864,34 +829,39 @@
         }
     }
 
-    function returnFromLava(player) {
-        var tile = findLavaFloor(playerTile(player));
-        if (!tile) return false;
-        var reason = lavaFallReason();
-        if (reason) clearLavaFall(player, reason);
-        player.locate(tile.x, tile.y);
-        flash('已避开熔岩坠落');
-        return true;
-    }
-
     var updatePlayer = Game_Player.prototype.update;
     Game_Player.prototype.update = function() {
-        if (!isLavaMap()) lastLavaFloor = null;
-        else if (!this.isTransferring()) {
+        if (lavaWalkEnabled() && !this.isTransferring()) {
             var falling = lavaFallReason();
-            if (falling && state.antiFall) returnFromLava(this);
-            else if (!falling && !this.isJumping() && this._Drill_ECE?.playing_type !== '空中飘浮') {
-                var tile = playerTile(this);
-                if (isSolidLavaFloor(tile)) lastLavaFloor = { mapId: $gameMap.mapId(), x: tile.x, y: tile.y };
-            }
+            if (falling) clearLavaFall(this, falling);
         }
         return updatePlayer.apply(this, arguments);
     };
 
+    var checkDamageFloor = Game_Player.prototype.isOnDamageFloor;
+    if (checkDamageFloor) {
+        Game_Player.prototype.isOnDamageFloor = function() {
+            if (lavaWalkEnabled() && isOverLava(this)) return false;
+            return checkDamageFloor.call(this);
+        };
+    }
+
+    if (window.Sprite_Character) {
+        var updateCharacterSpritePosition = Sprite_Character.prototype.updatePosition;
+        Sprite_Character.prototype.updatePosition = function() {
+            updateCharacterSpritePosition.call(this);
+            var player = this._character;
+            if (lavaWalkEnabled() && player === window.$gamePlayer && isOverLava(player) &&
+                !player.isJumping() && player._Drill_ECE?.playing_type !== '空中飘浮') {
+                this.y -= 12;
+            }
+        };
+    }
+
     if (movementEffects && typeof movementEffects.ex_wallFall === 'function') {
         var wallFall = movementEffects.ex_wallFall;
         movementEffects.ex_wallFall = function(x, y, lavaCliff) {
-            if (state.antiFall && lavaCliff && isLavaMap() && returnFromLava($gamePlayer)) return;
+            if (lavaCliff && lavaWalkEnabled()) return;
             return wallFall.apply(this, arguments);
         };
     }
@@ -906,8 +876,21 @@
     if (movementEffects && typeof movementEffects.ex_checkPlayerIsOnRope === 'function') {
         var checkPlayerIsOnRope = movementEffects.ex_checkPlayerIsOnRope;
         movementEffects.ex_checkPlayerIsOnRope = function() {
-            // The lava callback identifies actual rope crossings before it queues a fall.
-            if (!state.antiFall || isLavaMap()) return checkPlayerIsOnRope.apply(this, arguments);
+            if (!state.antiFall) return checkPlayerIsOnRope.apply(this, arguments);
+        };
+    }
+    if (movementEffects && typeof movementEffects.ex_hazardousTerrainDamage === 'function') {
+        var applyTerrainDamage = movementEffects.ex_hazardousTerrainDamage;
+        movementEffects.ex_hazardousTerrainDamage = function(damage, terrain, args) {
+            if (terrain === 'lava' && lavaWalkEnabled() && args?.target === window.$gamePlayer) return;
+            return applyTerrainDamage.apply(this, arguments);
+        };
+    }
+    if (movementEffects && typeof movementEffects.ex_playerDamageCheck === 'function') {
+        var applyPlayerDamage = movementEffects.ex_playerDamageCheck;
+        movementEffects.ex_playerDamageCheck = function() {
+            if (lavaWalkEnabled() && this?.data?.groupName?.includes('lavaGeyser')) return;
+            return applyPlayerDamage.apply(this, arguments);
         };
     }
 
